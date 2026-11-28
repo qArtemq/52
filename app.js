@@ -7,13 +7,10 @@ const videos = {
     'K-A': 'Медиа_52_на_9/РАЗБОР ТЕХНИКИ КАРТ K-A.mp4'
 };
 
-if (typeof resolveMediaUrl !== 'function') {
-    console.error('Не загружен video_sources.js — видео не смогут брать ссылки с Google Диска');
+if (typeof getYouTubeId !== 'function' || typeof ytVideo === 'undefined') {
+    console.error('Не загружен video_sources.js или youtube_player.js — видео с YouTube не заработают');
 } else {
-    const filled = typeof countFilledDriveIds === 'function' ? countFilledDriveIds() : 0;
-    const total = typeof countTotalDriveSlots === 'function' ? countTotalDriveSlots() : 0;
-    const fromDrive = typeof isUsingGoogleDrive === 'function' && isUsingGoogleDrive();
-    console.info(`Видео: ${filled}/${total} ID. Источник сейчас: ${fromDrive ? 'Google Диск' : 'локальные файлы'}`);
+    console.info(`Видео: ${countFilledYouTubeIds()}/${countTotalYouTubeSlots()} ID. Источник: YouTube`);
 }
 
 const suits = {
@@ -151,8 +148,41 @@ const btnDeal = document.getElementById('btn-deal');
 const cardsContainer = document.getElementById('cards-container');
 const videoModal = document.getElementById('video-modal');
 const closeModal = document.getElementById('close-modal');
-const exerciseVideo = document.getElementById('exercise-video');
+const exerciseVideo = document.getElementById('exercise-video'); // контейнер плеера YouTube
 const modalTitle = document.getElementById('modal-title');
+
+// Открыть ролик по пути из данных приложения (путь -> ID на YouTube)
+function playYouTube(relativePath, opts) {
+    const id = typeof getYouTubeId === 'function' ? getYouTubeId(relativePath) : '';
+    if (!id) {
+        console.error('Нет YouTube-ID для:', relativePath);
+        showVideoError('Для этого ролика не указана ссылка на YouTube.');
+        return;
+    }
+    hideVideoError();
+    ytVideo.open(id, opts);
+}
+
+function showVideoError(msg) {
+    const el = document.getElementById('video-error');
+    el.textContent = msg;
+    el.style.display = 'block';
+}
+
+function hideVideoError() {
+    const el = document.getElementById('video-error');
+    el.textContent = '';
+    el.style.display = 'none';
+}
+
+ytVideo.onError = function (code) {
+    // 2 — неверный ID, 100 — ролик удалён/приватный, 101/150 — встраивание запрещено
+    let msg = 'Не удалось загрузить видео с YouTube.';
+    if (code === 100) msg = 'Ролик на YouTube недоступен (удалён или закрыт).';
+    else if (code === 101 || code === 150) msg = 'Автор запретил показ этого ролика на других сайтах (включите «Разрешить встраивание» в YouTube Studio).';
+    else if (code === 'api') msg = 'Не удалось загрузить плеер YouTube. Проверьте интернет.';
+    showVideoError(msg);
+};
 
 function shuffle(array) {
     let currentIndex = array.length, randomIndex;
@@ -311,36 +341,28 @@ function openVideo(card) {
     
     modalTitle.innerHTML = `Карта: ${card.val} <span style="color: ${suits[card.suit].color}">${card.suit}</span>`;
     
-    // Убираем старые обработчики
-    exerciseVideo.ontimeupdate = null;
-    exerciseVideo.onloadedmetadata = null;
+    exerciseVideo.style.display = 'block';
     
-    // Локальный файл или Google Диск (см. video_sources.js)
-    exerciseVideo.src = resolveMediaUrl(relativePath, { startSec: card.start });
-    
-    // loadedmetadata — самое раннее надёжное событие для seek
-    exerciseVideo.onloadedmetadata = function() {
-        exerciseVideo.currentTime = card.start;
-        exerciseVideo.play().catch(e => console.log('play blocked:', e));
-    };
-    
-    // Остановка в конце фрагмента — НЕ мешает ручной перемотке
-    exerciseVideo.ontimeupdate = function() {
-        if (currentCard && exerciseVideo.currentTime >= currentCard.end) {
-            exerciseVideo.pause();
+    // Ролик с YouTube с нужной секунды (см. video_sources.js)
+    playYouTube(relativePath, {
+        start: card.start,
+        // Остановка в конце фрагмента — НЕ мешает ручной перемотке
+        onTime: function(t) {
+            if (currentCard && t >= currentCard.end) {
+                ytVideo.pause();
+            }
         }
-    };
+    });
     
-    exerciseVideo.load();
     videoModal.classList.add('active');
 }
 
 document.getElementById('btn-rewind').addEventListener('click', () => {
-    exerciseVideo.currentTime = Math.max(0, exerciseVideo.currentTime - 10);
+    ytVideo.seekBy(-10);
 });
 
 document.getElementById('btn-forward').addEventListener('click', () => {
-    exerciseVideo.currentTime = exerciseVideo.currentTime + 10;
+    ytVideo.seekBy(10);
 });
 
 document.getElementById('btn-rules').addEventListener('click', () => {
@@ -350,7 +372,7 @@ document.getElementById('btn-rules').addEventListener('click', () => {
     const exerciseImage = document.getElementById('exercise-image');
     if(exerciseImage) exerciseImage.style.display = 'none';
     
-    exerciseVideo.pause();
+    ytVideo.stop();
     exerciseVideo.style.display = 'none';
     document.getElementById('btn-rewind').parentElement.style.display = 'none';
     
@@ -392,16 +414,10 @@ document.getElementById('btn-safety').addEventListener('click', () => {
     const exerciseImage = document.getElementById('exercise-image');
     if(exerciseImage) exerciseImage.style.display = 'none';
     
-    exerciseVideo.ontimeupdate = null;
-    exerciseVideo.onloadedmetadata = null;
+    exerciseVideo.style.display = 'block';
+    document.getElementById('btn-rewind').parentElement.style.display = 'flex';
     
-    exerciseVideo.src = resolveMediaUrl('Медиа_52_на_9/ТЕХНИКА БЕЗОПАСНОСТИ.mp4');
-    exerciseVideo.onloadedmetadata = function() {
-        exerciseVideo.currentTime = 0;
-        exerciseVideo.play().catch(e => console.log('play blocked:', e));
-    };
-    
-    exerciseVideo.load();
+    playYouTube('Медиа_52_на_9/ТЕХНИКА БЕЗОПАСНОСТИ.mp4');
     videoModal.classList.add('active');
 });
 
@@ -519,35 +535,27 @@ function renderMassageList() {
             const exerciseImage = document.getElementById('exercise-image');
             if(exerciseImage) exerciseImage.style.display = 'none';
             
-            exerciseVideo.ontimeupdate = null;
-            exerciseVideo.onloadedmetadata = null;
-            
             exerciseVideo.style.display = 'block';
             document.getElementById('btn-rewind').parentElement.style.display = 'flex';
             
             const savedTime = (massageProgress[lesson.name] && massageProgress[lesson.name].time) || 0;
-            exerciseVideo.src = resolveMediaUrl(lesson.file, savedTime > 0 ? { startSec: savedTime } : undefined);
             
-            exerciseVideo.onloadedmetadata = function() {
-                // Восстанавливаем время
-                exerciseVideo.currentTime = savedTime;
-                exerciseVideo.play().catch(e => console.log('play blocked:', e));
-            };
-            
-            // Сохраняем прогресс каждые 5 секунд
-            exerciseVideo.ontimeupdate = function() {
-                if (exerciseVideo.currentTime > 0) {
-                    if (!massageProgress[lesson.name]) massageProgress[lesson.name] = { watched: false, time: 0 };
-                    
-                    // Обновляем только если разница больше 3 сек, чтобы не спамить localStorage
-                    if (Math.abs(massageProgress[lesson.name].time - exerciseVideo.currentTime) > 3) {
-                        massageProgress[lesson.name].time = exerciseVideo.currentTime;
-                        localStorage.setItem('massageProgress', JSON.stringify(massageProgress));
+            // Продолжаем с сохранённого места и пишем прогресс
+            playYouTube(lesson.file, {
+                start: savedTime,
+                onTime: function(t) {
+                    if (t > 0) {
+                        if (!massageProgress[lesson.name]) massageProgress[lesson.name] = { watched: false, time: 0 };
+                        
+                        // Обновляем только если разница больше 3 сек, чтобы не спамить localStorage
+                        if (Math.abs(massageProgress[lesson.name].time - t) > 3) {
+                            massageProgress[lesson.name].time = t;
+                            localStorage.setItem('massageProgress', JSON.stringify(massageProgress));
+                        }
                     }
                 }
-            };
+            });
             
-            exerciseVideo.load();
             videoModal.classList.add('active');
             
             // При закрытии модалки обновляем список, чтобы показать сохраненное время
@@ -627,9 +635,6 @@ moonsData.forEach((moon) => {
             modalText.innerHTML = '';
         }
         
-        exerciseVideo.ontimeupdate = null;
-        exerciseVideo.onloadedmetadata = null;
-        
         const exerciseImage = document.getElementById('exercise-image');
         
         if (moon.image_file) {
@@ -644,19 +649,12 @@ moonsData.forEach((moon) => {
             exerciseVideo.style.display = 'block';
             document.getElementById('btn-rewind').parentElement.style.display = 'flex';
             
-            exerciseVideo.src = resolveMediaUrl(moon.video_file);
-            
-            exerciseVideo.onloadedmetadata = function() {
-                exerciseVideo.currentTime = 0;
-                exerciseVideo.play().catch(e => console.log('play blocked:', e));
-            };
-            exerciseVideo.load();
+            playYouTube(moon.video_file);
         } else {
             // Если нет видео (например, 12 Общие рекомендации)
             exerciseVideo.style.display = 'none';
             document.getElementById('btn-rewind').parentElement.style.display = 'none';
-            exerciseVideo.pause();
-            exerciseVideo.src = '';
+            ytVideo.stop();
         }
         
         videoModal.classList.add('active');
@@ -681,25 +679,16 @@ document.getElementById('btn-moons-intro').addEventListener('click', () => {
         modalText.innerHTML = '';
     }
     
-    exerciseVideo.ontimeupdate = null;
-    exerciseVideo.onloadedmetadata = null;
     exerciseVideo.style.display = 'block';
     document.getElementById('btn-rewind').parentElement.style.display = 'flex';
-    exerciseVideo.src = resolveMediaUrl('9 MOON/[SW.BAND] 00Что такое 9 MOON.mp4');
-    exerciseVideo.onloadedmetadata = function() {
-        exerciseVideo.currentTime = 0;
-        exerciseVideo.play().catch(e => console.log('play blocked:', e));
-    };
-    exerciseVideo.load();
+    playYouTube('9 MOON/[SW.BAND] 00Что такое 9 MOON.mp4');
     videoModal.classList.add('active');
 });
 
 function closeVideo() {
     videoModal.classList.remove('active');
-    exerciseVideo.pause();
-    exerciseVideo.ontimeupdate = null;
-    exerciseVideo.onloadedmetadata = null;
-    exerciseVideo.src = '';
+    ytVideo.stop();
+    hideVideoError();
     currentCard = null;
     // Возвращаем видимость на всякий случай
     exerciseVideo.style.display = 'block';
@@ -714,19 +703,15 @@ document.addEventListener('keydown', (e) => {
         switch (e.code) {
             case 'Space':
                 e.preventDefault(); // Предотвращает прокрутку страницы
-                if (exerciseVideo.paused) {
-                    exerciseVideo.play().catch(e => console.log('play blocked:', e));
-                } else {
-                    exerciseVideo.pause();
-                }
+                ytVideo.toggle();
                 break;
             case 'ArrowLeft':
                 e.preventDefault();
-                exerciseVideo.currentTime = Math.max(0, exerciseVideo.currentTime - 10);
+                ytVideo.seekBy(-10);
                 break;
             case 'ArrowRight':
                 e.preventDefault();
-                exerciseVideo.currentTime = exerciseVideo.currentTime + 10;
+                ytVideo.seekBy(10);
                 break;
         }
     }

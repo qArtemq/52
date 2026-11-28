@@ -95,13 +95,13 @@
             </div>
             <div class="video-container">
                 <img id="exercise-image" style="display: none; width: 100%; border-radius: 12px; margin-bottom: 15px;" />
-                <video id="exercise-video" controls playsinline preload="metadata">
-                    Ваш браузер не поддерживает видео.
-                </video>
+                <!-- Плеер YouTube (iframe создаётся в youtube_player.js) -->
+                <div id="exercise-video"></div>
                 <div style="display: flex; justify-content: center; gap: 15px; margin-top: 15px; padding: 0 15px 15px 15px;">
                     <button id="btn-rewind" class="btn btn-secondary" style="flex: 1; padding: 15px; font-size: 1.1rem;">⏪ -10 сек</button>
                     <button id="btn-forward" class="btn btn-secondary" style="flex: 1; padding: 15px; font-size: 1.1rem;">⏩ +10 сек</button>
                 </div>
+                <div id="video-error" style="display: none; padding: 15px; color: #ff6b6b; text-align: left;"></div>
                 <div id="modal-text" style="display: none; padding: 15px; color: #fff; background: var(--bg-color); border-top: 1px solid #333; font-size: 0.95rem; text-align: left; line-height: 1.5;">
                 </div>
             </div>
@@ -135,7 +135,8 @@
 
     <script src="massage_data.js?v=1"></script>
     <script src="moons_data.js?v=5"></script>
-    <script src="video_sources.js?v=4"></script>
-    <script src="app.js?v=30"></script>
+    <script src="video_sources.js?v=5"></script>
+    <script src="youtube_player.js?v=9"></script>
+    <script src="app.js?v=31"></script>
 </body>
 </html>
